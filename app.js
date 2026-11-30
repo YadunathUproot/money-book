@@ -79,39 +79,50 @@ const COLORS = [
   "#a855f7", "#ec4899", "#64748b", "#0ea5e9", "#84cc16", "#f43f5e", "#10b981",
 ];
 const DEFAULT_CATEGORIES = [
-  ["expense", "Food", "🍔"],
-  ["expense", "Groceries", "🛒"],
-  ["expense", "Rent", "🏠"],
-  ["expense", "Bills", "💡"],
-  ["expense", "Travel", "🚕"],
-  ["expense", "Shopping", "🛍️"],
-  ["expense", "Health", "💊"],
-  ["expense", "Entertainment", "🎬"],
   ["expense", "EMI / Loans", "🏦"],
-  ["expense", "Education", "📚"],
-  ["expense", "Gifts", "🎁"],
-  ["expense", "Other", "📦"],
+  ["expense", "Food", "🍔"],
+  ["expense", "Bills & Maintenance", "💡"],
+  ["expense", "Instamart / Zepto / Blinkit", "🛒"],
+  ["expense", "Uber", "🚕"],
+  ["expense", "Petrol", "⛽"],
+  ["expense", "Shopping", "🛍️"],
+  ["expense", "Medicine", "💊"],
+  ["expense", "Laundry", "🧺"],
+  ["expense", "Subscriptions", "💻"],
+  ["expense", "Other / Miscellaneous", "📦"],
   ["income", "Salary", "💼"],
   ["income", "Freelance", "💻"],
   ["income", "Interest", "📈"],
   ["income", "Refund", "↩️"],
   ["income", "Other income", "💰"],
 ];
-// Keywords used to auto-sort bank statement lines into categories
+// Keywords used to sort a note (or a bank statement line) into a category.
+// A keyword matches at the start of a word: "tea" finds "tea and snacks" but not "steak".
+// The first match wins, so the order matters (Instamart is listed before Food, so "swiggy instamart" is Instamart).
 const DEFAULT_RULES = [
-  ["Food", ["swiggy", "zomato", "restaurant", "cafe", "dominos", "mcdonald", "kfc", "starbucks"]],
-  ["Groceries", ["bigbasket", "blinkit", "zepto", "dmart", "instamart", "grocery", "reliance fresh"]],
-  ["Travel", ["uber", "ola", "rapido", "irctc", "makemytrip", "indigo", "petrol", "fuel", "fastag", "metro"]],
-  ["Shopping", ["amazon", "flipkart", "myntra", "ajio", "nykaa", "meesho"]],
-  ["Entertainment", ["netflix", "spotify", "hotstar", "prime video", "bookmyshow", "youtube"]],
-  ["Bills", ["electricity", "airtel", "jio", "vodafone", "bsnl", "broadband", "gas", "water bill", "recharge"]],
-  ["Health", ["pharmacy", "apollo", "hospital", "clinic", "medplus", "1mg", "pharmeasy"]],
-  ["Rent", ["rent"]],
+  ["Instamart / Zepto / Blinkit", ["instamart", "zepto", "blinkit", "bigbasket", "dmart", "grocery", "groceries", "reliance fresh"]],
+  ["Uber", ["uber", "rapido", "ola cab", "ola ride"]],
+  ["Petrol", ["petrol", "peteol", "diesel", "fuel"]],
+  ["Medicine", ["medic", "pharmacy", "pharmeasy", "1mg", "apollo", "hospital", "clinic", "doctor"]],
+  ["Laundry", ["laundry", "dhobi", "dry clean", "ironing"]],
+  ["Subscriptions", ["netflix", "spotify", "hotstar", "prime video", "youtube", "elevenlabs", "gemini", "chatgpt", "openai", "claude", "canva", "icloud", "google one", "subscription"]],
+  ["Bills & Maintenance", ["maintenance", "electricity", "kseb", "bescom", "water bill", "gas bill", "cylinder", "recharge", "wifi", "broadband", "jio", "airtel", "vodafone", "bsnl", "rent"]],
   ["EMI / Loans", ["emi", "loan"]],
+  ["Shopping", ["amazon", "flipkart", "myntra", "ajio", "nykaa", "meesho", "appliance"]],
+  ["Food", ["swiggy", "zomato", "lunch", "dinner", "breakfast", "tea", "coffee", "snack", "restaurant", "cafe", "bakery", "ice cream", "biryani", "pizza", "burger", "juice", "protein", "dominos", "mcdonald", "kfc", "starbucks"]],
   ["Salary", ["salary", "payroll"]],
   ["Interest", ["interest", "int.pd", "int pd"]],
   ["Refund", ["refund", "reversal", "cashback"]],
 ];
+// The keywords the app shipped with before the category change (used to tell them apart from ones you added yourself)
+const OLD_RULE_WORDS = new Set([
+  "swiggy", "zomato", "restaurant", "cafe", "dominos", "mcdonald", "kfc", "starbucks", "bigbasket", "blinkit", "zepto", "dmart",
+  "instamart", "grocery", "reliance fresh", "uber", "ola", "rapido", "irctc", "makemytrip", "indigo", "petrol", "fuel", "fastag",
+  "metro", "amazon", "flipkart", "myntra", "ajio", "nykaa", "meesho", "netflix", "spotify", "hotstar", "prime video", "bookmyshow",
+  "youtube", "electricity", "airtel", "jio", "vodafone", "bsnl", "broadband", "gas", "water bill", "recharge", "pharmacy", "apollo",
+  "hospital", "clinic", "medplus", "1mg", "pharmeasy", "rent", "emi", "loan", "salary", "payroll", "interest", "int.pd", "int pd",
+  "refund", "reversal", "cashback",
+]);
 const DEFAULT_METHODS = ["UPI", "Cash", "Debit card", "Credit card", "Bank transfer", "Wallet"];
 const DEFAULT_PEOPLE = [
   { id: "yadunath", name: "Yadunath" },
@@ -227,9 +238,9 @@ function byCategory(list, type) {
 }
 
 function fallbackCategory(type, excludeId) {
-  const name = type === "income" ? "Other income" : "Other";
+  const names = type === "income" ? ["Other income"] : ["Other / Miscellaneous", "Other"];
   return (
-    db.categories.find((c) => c.type === type && c.name === name && c.id !== excludeId) ||
+    db.categories.find((c) => c.type === type && names.includes(c.name) && c.id !== excludeId) ||
     db.categories.find((c) => c.type === type && c.id !== excludeId)
   );
 }
@@ -807,6 +818,7 @@ function renderMore() {
     ${familyCard}
     <div class="card"><h2>Setup</h2><ul class="menu">
       <li class="clickable" data-action="open-categories"><span>🗂️ Categories</span><span class="muted">${db.categories.length} ›</span></li>
+      ${needsCategorySwitch() ? `<li class="clickable" data-action="open-category-switch"><span>✨ Switch to the new categories</span><span class="muted">›</span></li>` : ""}
       <li class="clickable" data-action="open-recurring"><span>🔁 Repeating entries (rent, salary, EMIs)</span><span class="muted">${db.recurring.length} ›</span></li>
       <li class="clickable" data-action="open-methods"><span>💳 Payment methods</span><span class="muted">${db.settings.methods.length} ›</span></li>
       <li class="clickable" data-action="edit-budgets"><span>📊 Monthly budgets</span><span class="muted">›</span></li>
@@ -908,6 +920,14 @@ function openTxForm(id) {
       </div>
       <label class="field"><span>Note (optional)</span><input name="note" maxlength="120" placeholder="e.g. Dinner with friends" value="${esc(txDraft.note)}"></label>
       ${t ? "" : `<label class="check"><input type="checkbox" name="repeat"> Repeat every month on this date</label>`}
+      ${
+        t && shared()
+          ? `<label class="field"><span>Whose entry is this?</span><select name="person">
+          ${db.people.map((p) => `<option value="${esc(p.id)}" ${p.id === personOf(t) ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
+        </select></label>
+        <p class="small muted" style="margin-top:-6px">Saved under the wrong name? Pick the right person. After that, only they can edit it.</p>`
+          : ""
+      }
       <div class="actions">
         ${t ? `<button type="button" class="btn danger" data-action="delete-tx">Delete</button>` : `<button type="button" class="btn secondary" data-action="close-sheet">Cancel</button>`}
         <button type="submit" class="btn">Save</button>
@@ -946,7 +966,7 @@ function saveTx(form) {
     return toast("Pick a category first.");
   }
   const entry = {
-    person: txDraft.person || me(),
+    person: fd.get("person") || txDraft.person || me(),
     type: txDraft.type,
     amount,
     date: fd.get("date"),
@@ -1175,7 +1195,7 @@ function openGoalMoney(id) {
 function openRules() {
   const rows = [...db.rules].sort((a, b) => cat(a.categoryId).name.localeCompare(cat(b.categoryId).name));
   openSheet(`<h2>Auto-category keywords</h2>
-    <p class="small muted" style="margin-top:-6px">When you import a bank statement, a line that contains the keyword goes into that category.</p>
+    <p class="small muted" style="margin-top:-6px">When you import a bank statement or re-sort your entries, a note with a word that starts with the keyword goes into that category. The first match wins.</p>
     <form data-form="rule" class="two" style="grid-template-columns:1fr 1fr auto;align-items:end;margin-bottom:8px">
       <label class="field" style="margin:0"><span>Keyword</span><input name="keyword" required maxlength="40" placeholder="e.g. swiggy"></label>
       <label class="field" style="margin:0"><span>Category</span><select name="categoryId">${categoryOptions(null)}</select></label>
@@ -1275,10 +1295,152 @@ function parseDate(s, fmt) {
   return `${y}-${pad(m)}-${pad(d)}`;
 }
 
+// Does the text have a word that starts with the keyword? ("tea" matches "tea and snacks", not "steak")
+function hasKeyword(text, keyword) {
+  const k = keyword.trim();
+  if (!k) return false;
+  return new RegExp("(^|[^\\p{L}\\p{N}])" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu").test(text);
+}
+
 function autoCategory(desc, type) {
-  const text = desc.toLowerCase();
-  const rule = db.rules.find((r) => text.includes(r.keyword.toLowerCase()) && cat(r.categoryId).type === type);
+  const rule = db.rules.find((r) => hasKeyword(desc, r.keyword) && cat(r.categoryId).type === type);
   return rule ? rule.categoryId : fallbackCategory(type)?.id;
+}
+
+// ----- Switch to the new category list (one-time re-sort of old entries) -----
+// An old category with no keyword match goes to its closest new one. Anything not listed here goes to Other / Miscellaneous.
+const OLD_TO_NEW = {
+  food: "Food",
+  shopping: "Shopping",
+  "emi / loans": "EMI / Loans",
+  health: "Medicine",
+  bills: "Bills & Maintenance",
+  rent: "Bills & Maintenance",
+};
+// New category -> the old category whose id it keeps (so nothing else in the app loses its link)
+const KEEPS_ID_OF = {
+  Food: "food",
+  Shopping: "shopping",
+  "EMI / Loans": "emi / loans",
+  "Bills & Maintenance": "bills",
+  Medicine: "health",
+  "Other / Miscellaneous": "other",
+};
+const OTHER_NAME = "Other / Miscellaneous";
+
+function needsCategorySwitch() {
+  return !db.settings.catSwitchDone && !db.categories.some((c) => c.type === "expense" && c.name === OTHER_NAME);
+}
+
+// Works out what would change. Changes nothing.
+function planCategorySwitch() {
+  const oldExpense = db.categories.filter((c) => c.type === "expense");
+  const incomeCats = db.categories.filter((c) => c.type === "income");
+  const wanted = DEFAULT_CATEGORIES.filter(([type]) => type === "expense");
+  const newCats = wanted.map(([type, name, icon], i) => {
+    const keep = oldExpense.find((c) => c.name.toLowerCase() === (KEEPS_ID_OF[name] || name).toLowerCase());
+    return { id: keep ? keep.id : uid(), type, name, icon, color: COLORS[i % COLORS.length] };
+  });
+  const byName = new Map(newCats.map((c) => [c.name.toLowerCase(), c]));
+  const other = byName.get(OTHER_NAME.toLowerCase());
+
+  // Old category (by id) -> new category, for entries whose note matches no keyword
+  const oldToNew = (oldId) => {
+    const name = (db.categories.find((c) => c.id === oldId)?.name || "").toLowerCase();
+    return byName.get(name) || byName.get((OLD_TO_NEW[name] || OTHER_NAME).toLowerCase()) || other;
+  };
+
+  // Keywords: the new ones, plus any you added yourself (yours are checked first)
+  const incomeByName = new Map(incomeCats.map((c) => [c.name.toLowerCase(), c.id]));
+  const mine = db.rules
+    .filter((r) => !OLD_RULE_WORDS.has(r.keyword.toLowerCase()))
+    .map((r) => (cat(r.categoryId).type === "expense" ? { ...r, categoryId: oldToNew(r.categoryId).id } : r));
+  const defaults = DEFAULT_RULES.flatMap(([catName, words]) => {
+    const id = (byName.get(catName.toLowerCase()) || {}).id || incomeByName.get(catName.toLowerCase());
+    return id ? words.map((keyword) => ({ id: uid(), keyword, categoryId: id })) : [];
+  });
+  const rules = [...mine, ...defaults];
+  const typeOf = new Map([...newCats, ...incomeCats].map((c) => [c.id, c.type]));
+
+  const pick = (note, oldId) => {
+    const hit = rules.find((r) => typeOf.get(r.categoryId) === "expense" && hasKeyword(note || "", r.keyword));
+    return hit ? hit.categoryId : oldToNew(oldId).id;
+  };
+  const txMap = new Map();
+  for (const t of db.transactions) if (t.type === "expense") txMap.set(t.id, pick(t.note, t.categoryId));
+  const recMap = new Map();
+  for (const r of db.recurring) if (cat(r.categoryId).type === "expense") recMap.set(r.id, pick(r.note, r.categoryId));
+  return { newCats, incomeCats, rules, txMap, recMap, oldToNew };
+}
+
+function openCategorySwitch() {
+  if (!needsCategorySwitch()) return toast("Already on the new categories.");
+  const p = planCategorySwitch();
+  const catOf = new Map(p.newCats.map((c) => [c.id, c]));
+  const stats = new Map(p.newCats.map((c) => [c.id, { n: 0, amount: 0 }]));
+  const toOther = new Map();
+  let changed = 0;
+  let total = 0;
+  for (const t of db.transactions) {
+    if (!p.txMap.has(t.id)) continue;
+    const to = p.txMap.get(t.id);
+    const s = stats.get(to);
+    s.n++;
+    s.amount += t.amount;
+    total++;
+    if (to !== t.categoryId) changed++;
+    if (catOf.get(to).name === OTHER_NAME) {
+      const k = (t.note || "(no note)").trim().toLowerCase();
+      const v = toOther.get(k) || { n: 0, amount: 0 };
+      v.n++;
+      v.amount += t.amount;
+      toOther.set(k, v);
+    }
+  }
+  const rows = p.newCats
+    .map(
+      (c) =>
+        `<li><span>${esc(c.icon)} ${esc(c.name)}</span><span class="small muted">${stats.get(c.id).n} entries · ${esc(money(stats.get(c.id).amount))}</span></li>`
+    )
+    .join("");
+  const otherRows = [...toOther.entries()]
+    .sort((a, b) => b[1].amount - a[1].amount)
+    .map(([note, v]) => `<li><span class="small">${esc(note)}</span><span class="small muted">${v.n} · ${esc(money(v.amount))}</span></li>`)
+    .join("");
+  openSheet(`<h2>Switch to the new categories</h2>
+    <p class="small muted" style="margin-top:-6px">Every expense is sorted again using its note. Nothing is changed until you tap Apply.
+      ${connected() ? "Tap <b>Sync now</b> on the More page first, so Radhika's latest entries are included." : ""}</p>
+    <div class="small" style="margin:8px 0"><b>${changed}</b> of ${total} expenses will move to a different category.</div>
+    <ul class="menu">${rows}</ul>
+    ${
+      otherRows
+        ? `<details style="margin-top:12px"><summary class="small" style="cursor:pointer">What goes to ${esc(OTHER_NAME)} (check this)</summary><ul class="menu">${otherRows}</ul></details>`
+        : ""
+    }
+    <p class="small muted">Old categories without a new home (Groceries, Travel, Entertainment, Education, Gifts, Rent) are removed. Income categories stay as they are. Tip: save a backup first (More, Save backup file).</p>
+    <div class="actions"><button class="btn secondary" data-action="close-sheet">Cancel</button><button class="btn" data-action="apply-category-switch">Apply</button></div>`);
+}
+
+function applyCategorySwitch() {
+  if (!needsCategorySwitch()) return closeSheet();
+  const p = planCategorySwitch();
+  for (const t of db.transactions) if (p.txMap.has(t.id)) t.categoryId = p.txMap.get(t.id);
+  for (const r of db.recurring) if (p.recMap.has(r.id)) r.categoryId = p.recMap.get(r.id);
+  // Budgets move with their category (two old ones landing in one new one are added together)
+  const budgets = {};
+  for (const [id, amount] of Object.entries(db.budgets)) {
+    const old = db.categories.find((c) => c.id === id);
+    const to = old && old.type === "expense" ? p.oldToNew(id).id : id;
+    budgets[to] = (budgets[to] || 0) + Number(amount);
+  }
+  db.budgets = budgets;
+  db.categories = [...p.newCats, ...p.incomeCats];
+  db.rules = p.rules;
+  db.settings.catSwitchDone = true;
+  save();
+  closeSheet();
+  render();
+  toast("Done. Your expenses are sorted into the new categories.");
 }
 
 function handleImportFile(file) {
@@ -1855,13 +2017,19 @@ async function submitConnect(form) {
 }
 
 function openWhoAmI(connecting) {
+  // No name is pre-selected, so nobody taps the wrong one by accident
+  const current = connecting ? null : me();
   openSheet(`<h2>Who uses this phone?</h2>
-    <p class="small muted" style="margin-top:-6px">Entries you add here are saved under this name. You can change it later in More.</p>
+    <p class="small muted" style="margin-top:-6px">Tap <b>your own</b> name. Everything added on this phone is saved under it, and only this name can edit those entries.</p>
     <div class="stack">
       ${db.people
-        .map((p) => `<button class="btn block ${p.id === me() ? "" : "secondary"}" data-action="pick-me" data-id="${esc(p.id)}" data-connecting="${connecting ? 1 : ""}">${esc(p.name)}</button>`)
+        .map(
+          (p) =>
+            `<button class="btn block secondary" data-action="pick-me" data-id="${esc(p.id)}" data-connecting="${connecting ? 1 : ""}">${p.id === current ? "✓ " : ""}${esc(p.name)}${p.id === current ? " (this phone now)" : ""}</button>`
+        )
         .join("")}
-    </div>`);
+    </div>
+    ${connecting ? "" : `<div class="actions" style="margin-top:14px"><button class="btn secondary" data-action="close-sheet">Cancel</button></div>`}`);
 }
 
 async function pickMe(id, connecting) {
@@ -2000,6 +2168,8 @@ const actions = {
   },
   "edit-budgets": openBudgets,
   "open-categories": openCategories,
+  "open-category-switch": openCategorySwitch,
+  "apply-category-switch": applyCategorySwitch,
   "new-cat": () => openCategoryForm(null),
   "edit-cat": (el) => openCategoryForm(el.dataset.id),
   "delete-cat": (el) => deleteCategory(el.dataset.id),
